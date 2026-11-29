@@ -45,7 +45,7 @@ services:
       - "8085:8085"  # Pub/Sub emulator
       - "8080:8080"  # Web dashboard
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/api/health"]
+      test: ["CMD", "/pubsub-emulator", "-healthcheck"]
       interval: 10s
       timeout: 5s
       retries: 3

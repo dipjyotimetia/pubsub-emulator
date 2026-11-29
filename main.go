@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"os"
 	"os/signal"
@@ -12,6 +13,7 @@ import (
 	gcppubsub "cloud.google.com/go/pubsub/v2"
 	"github.com/dipjyotimetia/pubsub-emulator/internal/config"
 	"github.com/dipjyotimetia/pubsub-emulator/internal/dashboard"
+	"github.com/dipjyotimetia/pubsub-emulator/internal/emulator"
 	"github.com/dipjyotimetia/pubsub-emulator/internal/pubsub"
 	"github.com/dipjyotimetia/pubsub-emulator/internal/server"
 	"github.com/dipjyotimetia/pubsub-emulator/pkg/logger"
@@ -28,9 +30,16 @@ const (
 )
 
 func main() {
+	healthcheck := flag.Bool("healthcheck", false, "probe the running emulator and exit 0 if healthy (for container HEALTHCHECK)")
+	flag.Parse()
+
+	if *healthcheck {
+		os.Exit(runHealthcheck())
+	}
+
 	// Initialize logger
 	log := logger.New()
-	log.Info("Starting Pub/Sub Emulator with refactored architecture")
+	log.Info("Starting embedded Pub/Sub Emulator")
 
 	// Load configuration
 	cfg, err := config.LoadFromEnv()
@@ -45,6 +54,20 @@ func main() {
 	// HTTP server so shutdown propagates everywhere.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	// Start the embedded Pub/Sub server (no gcloud/Java emulator needed).
+	emu, err := emulator.Start(emulator.ListenAddr(cfg.PubSubPort))
+	if err != nil {
+		log.Fatal("Failed to start Pub/Sub emulator: %v", err)
+	}
+	defer func() { _ = emu.Close() }()
+	log.Info("Pub/Sub emulator listening on %s", emu.Addr())
+
+	// Point the client library at the embedded server. Setting the env var makes
+	// it use an insecure, unauthenticated connection.
+	if err := os.Setenv("PUBSUB_EMULATOR_HOST", emulator.ClientAddr(cfg.PubSubPort)); err != nil {
+		log.Fatal("Failed to set PUBSUB_EMULATOR_HOST: %v", err)
+	}
 
 	// Initialize Pub/Sub client wrapper (creates GCP client internally)
 	psClient, err := pubsub.NewClient(ctx, cfg.ProjectID, log)
@@ -98,6 +121,20 @@ func main() {
 	}
 
 	log.Info("Application shutdown complete")
+}
+
+// runHealthcheck implements the -healthcheck flag and returns the exit code.
+func runHealthcheck() int {
+	pubsubPort := os.Getenv("PUBSUB_PORT")
+	if pubsubPort == "" {
+		pubsubPort = "8085"
+	}
+	err := emulator.HealthCheck(context.Background(), pubsubPort, os.Getenv("DASHBOARD_PORT"), 3*time.Second)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "unhealthy: %v\n", err)
+		return 1
+	}
+	return 0
 }
 
 // waitForSubscribers waits for all subscription receivers to stop, bounded by
