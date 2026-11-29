@@ -303,9 +303,9 @@ func TestLargeMessage(t *testing.T) {
 	e := newEnv(t)
 	e.createTopic("t")
 	e.createSub("s", "t", nil)
-	data := []byte(strings.Repeat("x", 3*1024*1024))
+	data := []byte(strings.Repeat("x", 9*1024*1024))
 	e.publish("t", &pubsub.Message{Data: data})
-	got := e.collect("s", 1, 10*time.Second)[0]
+	got := e.collect("s", 1, 20*time.Second)[0]
 	if len(got.Data) != len(data) {
 		t.Errorf("len = %d, want %d", len(got.Data), len(data))
 	}
@@ -645,26 +645,6 @@ func TestSeekIsRejectedAndEmulatorSurvives(t *testing.T) {
 
 // ----------------------------------------------------------- push / retry ---
 
-func TestPushConfigStoredButNotDelivered(t *testing.T) {
-	e := newEnv(t)
-	// A push endpoint that records any hit: the fake must not call it.
-	hits := atomic.Int32{}
-	srv := newCountingServer(t, &hits)
-
-	e.createTopic("t")
-	got := e.createSub("push", "t", func(s *pubsubpb.Subscription) {
-		s.PushConfig = &pubsubpb.PushConfig{PushEndpoint: srv}
-	})
-	if got.PushConfig.GetPushEndpoint() != srv {
-		t.Errorf("PushConfig endpoint = %q", got.PushConfig.GetPushEndpoint())
-	}
-	e.publish("t", &pubsub.Message{Data: []byte("x")})
-	time.Sleep(500 * time.Millisecond)
-	if hits.Load() != 0 {
-		t.Errorf("fake unexpectedly delivered %d push requests; update docs if push is now supported", hits.Load())
-	}
-}
-
 // Retry policy: the policy is stored and returned, but the embedded server does
 // not apply exponential backoff — nacked messages are redelivered promptly.
 // This test pins that behaviour so a change in the library is noticed.
@@ -816,11 +796,20 @@ func TestSchemaLifecycleAndValidation(t *testing.T) {
 	}); err != nil {
 		t.Errorf("ValidateSchema(valid): %v", err)
 	}
-	// pstest only rejects empty definitions; it does not parse AVRO/protobuf,
-	// unlike the real service.
-	_, err = sc.ValidateSchema(ctx, &pubsubpb.ValidateSchemaRequest{
-		Parent: "projects/" + testProject,
-		Schema: &pubsubpb.Schema{Type: pubsubpb.Schema_AVRO, Definition: ""},
+	// Syntax check: AVRO must be valid JSON; empty definitions are rejected too.
+	// (A full AVRO/protobuf parse is not performed.)
+	for name, def := range map[string]string{"malformed": "{not avro", "empty": ""} {
+		_, err = sc.ValidateSchema(ctx, &pubsubpb.ValidateSchemaRequest{
+			Parent: "projects/" + testProject,
+			Schema: &pubsubpb.Schema{Type: pubsubpb.Schema_AVRO, Definition: def},
+		})
+		if status.Code(err) != codes.InvalidArgument {
+			t.Errorf("ValidateSchema(%s) = %v, want InvalidArgument", name, err)
+		}
+	}
+	_, err = sc.CreateSchema(ctx, &pubsubpb.CreateSchemaRequest{
+		Parent: "projects/" + testProject, SchemaId: "bad",
+		Schema: &pubsubpb.Schema{Type: pubsubpb.Schema_AVRO, Definition: "{not avro"},
 	})
 	requireCode(t, err, codes.InvalidArgument)
 

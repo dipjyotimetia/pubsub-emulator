@@ -180,10 +180,10 @@ Verified by the tests in `internal/emulator`:
 
 - **Seek is rejected** (`Unimplemented`). The upstream fake crashes the process on Seek, so it is blocked on purpose. Snapshots are also unsupported.
 - **Retry policy backoff is ignored.** The policy is stored, but nacked messages are redelivered immediately.
-- **Push subscriptions are stored but never delivered** to the endpoint.
+- **Push subscriptions** are delivered by a built-in dispatcher: each message is POSTed to the endpoint in the standard JSON envelope (or raw with `NoWrapper`), a 2xx response acks and anything else is redelivered. Only the configured `PUBSUB_PROJECT` is watched, and push authentication (OIDC tokens) is not sent.
 - **Exactly-once delivery** is accepted and acks resolve, but the server-side guarantees (such as rejecting acks with expired ack IDs) are not enforced. Unknown ack IDs are silently ignored.
-- **Schemas** are stored, but only an empty definition is rejected; AVRO/protobuf syntax is not validated.
-- **Large messages:** a 3 MB message works; a 5 MB publish did not complete (the real service allows 10 MB).
+- **Schemas** are stored; AVRO definitions must be valid JSON, but full AVRO/protobuf parsing and message validation against the schema are not performed.
+- **Message size:** messages up to the service's 10 MB limit are accepted.
 - **Flow control** (`MaxOutstandingMessages`) is enforced by the client library and behaves as usual. Ordering keys, filters, dead-letter topics and multi-subscription fan-out work.
 
 Always test against real GCP Pub/Sub before going to production.

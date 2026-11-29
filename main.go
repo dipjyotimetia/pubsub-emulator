@@ -84,6 +84,10 @@ func main() {
 		log.Fatal("Failed to setup topics and subscriptions: %v", err)
 	}
 
+	// Deliver messages to push subscriptions (the embedded server stores their
+	// config but does not call the endpoints itself).
+	go emulator.NewPushDispatcher(pubsubClient, cfg.ProjectID, log).Run(ctx)
+
 	// Initialize dashboard
 	dash := dashboard.New(pubsubClient, cfg.ProjectID, log)
 
