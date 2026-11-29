@@ -10,3 +10,8 @@ services:
     ports:
       - "8085:8085"
       - "8080:8080"
+    healthcheck:
+      test: ["CMD", "/pubsub-emulator", "-healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
