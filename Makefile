@@ -4,7 +4,7 @@
 BINARY_NAME=pubsub-emulator
 DOCKER_IMAGE=dipjyotimetia/pubsub-emulator
 VERSION?=latest
-GO_VERSION=1.26.0
+GO_VERSION=1.27.4
 
 # Colors for output
 GREEN=\033[0;32m

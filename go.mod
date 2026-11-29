@@ -1,6 +1,6 @@
 module github.com/dipjyotimetia/pubsub-emulator
 
-go 1.26.11
+go 1.27.4
 
 require (
 	cloud.google.com/go/pubsub/v2 v2.9.0
