@@ -1,10 +1,8 @@
 package emulator
 
 import (
-	vkit "cloud.google.com/go/pubsub/v2/apiv1"
 	"context"
 	"fmt"
-	"google.golang.org/protobuf/types/known/timestamppb"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -15,10 +13,12 @@ import (
 	"time"
 
 	"cloud.google.com/go/pubsub/v2"
+	vkit "cloud.google.com/go/pubsub/v2/apiv1"
 	"cloud.google.com/go/pubsub/v2/apiv1/pubsubpb"
 	"google.golang.org/api/option"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 const testProject = "test-project"

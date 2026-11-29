@@ -2,6 +2,7 @@ package emulator
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -48,7 +49,7 @@ func TestTopicLifecycle(t *testing.T) {
 	it := admin.ListTopics(ctx, &pubsubpb.ListTopicsRequest{Project: "projects/" + testProject})
 	for {
 		tp, err := it.Next()
-		if err == iterator.Done {
+		if errors.Is(err, iterator.Done) {
 			break
 		}
 		if err != nil {
@@ -108,7 +109,7 @@ func TestSubscriptionLifecycle(t *testing.T) {
 	it := admin.ListSubscriptions(ctx, &pubsubpb.ListSubscriptionsRequest{Project: "projects/" + testProject})
 	for {
 		_, err := it.Next()
-		if err == iterator.Done {
+		if errors.Is(err, iterator.Done) {
 			break
 		}
 		if err != nil {
@@ -125,7 +126,7 @@ func TestSubscriptionLifecycle(t *testing.T) {
 	tit := e.client.TopicAdminClient.ListTopicSubscriptions(ctx, &pubsubpb.ListTopicSubscriptionsRequest{Topic: topicName("t")})
 	for {
 		s, err := tit.Next()
-		if err == iterator.Done {
+		if errors.Is(err, iterator.Done) {
 			break
 		}
 		if err != nil {
@@ -826,7 +827,7 @@ func TestSchemaLifecycleAndValidation(t *testing.T) {
 	count := 0
 	it := sc.ListSchemas(ctx, &pubsubpb.ListSchemasRequest{Parent: "projects/" + testProject})
 	for {
-		if _, err := it.Next(); err == iterator.Done {
+		if _, err := it.Next(); errors.Is(err, iterator.Done) {
 			break
 		} else if err != nil {
 			t.Fatalf("ListSchemas: %v", err)
