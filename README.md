@@ -168,11 +168,23 @@ func main() {
 
 This is meant for local development and testing. Keep in mind:
 
-- Some advanced GCP features aren't implemented
+- The Pub/Sub server is the in-process fake (`pstest`) from the official Go client library, shipped as a single static binary in a `scratch` image (no gcloud SDK or Java). It is less battle-tested than Google's own emulator; see below
 - Not optimized for production-level throughput
 - Messages are stored in memory (no persistence)
 - No authentication or IAM
 - Single instance only
+
+### Known differences from Google's emulator / the real service
+
+Verified by the tests in `internal/emulator`:
+
+- **Seek is rejected** (`Unimplemented`). The upstream fake crashes the process on Seek, so it is blocked on purpose. Snapshots are also unsupported.
+- **Retry policy backoff is ignored.** The policy is stored, but nacked messages are redelivered immediately.
+- **Push subscriptions are stored but never delivered** to the endpoint.
+- **Exactly-once delivery** is accepted and acks resolve, but the server-side guarantees (such as rejecting acks with expired ack IDs) are not enforced. Unknown ack IDs are silently ignored.
+- **Schemas** are stored, but only an empty definition is rejected; AVRO/protobuf syntax is not validated.
+- **Large messages:** a 3 MB message works; a 5 MB publish did not complete (the real service allows 10 MB).
+- **Flow control** (`MaxOutstandingMessages`) is enforced by the client library and behaves as usual. Ordering keys, filters, dead-letter topics and multi-subscription fan-out work.
 
 Always test against real GCP Pub/Sub before going to production.
 

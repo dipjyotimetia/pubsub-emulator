@@ -8,8 +8,22 @@ import (
 	"fmt"
 	"net"
 
+	"cloud.google.com/go/pubsub/v2/apiv1/pubsubpb"
 	"cloud.google.com/go/pubsub/v2/pstest"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
+
+// rejectSeek stops Seek requests from reaching pstest. In pstest v2.9.0 Seek
+// re-queues messages without their payload, and the next delivery pass
+// dereferences nil and crashes the whole process. Returning Unimplemented keeps
+// the emulator alive; clients get a clear error instead of a crash.
+type rejectSeek struct{}
+
+func (rejectSeek) React(interface{}) (bool, interface{}, error) {
+	return true, &pubsubpb.SeekResponse{}, status.Error(codes.Unimplemented,
+		"Seek is not supported by the embedded emulator")
+}
 
 // Emulator is a running in-process Pub/Sub server.
 type Emulator struct {
@@ -31,7 +45,8 @@ func Start(addr string) (e *Emulator, err error) {
 		return nil, fmt.Errorf("invalid emulator address %q: %w", addr, splitErr)
 	}
 
-	return &Emulator{srv: pstest.NewServerWithAddress(addr)}, nil
+	return &Emulator{srv: pstest.NewServerWithAddress(addr,
+		pstest.ServerReactorOption{FuncName: "Seek", Reactor: rejectSeek{}})}, nil
 }
 
 // Addr returns the address the emulator is listening on.
